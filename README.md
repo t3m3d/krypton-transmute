@@ -36,7 +36,8 @@ Objective-C or Swift source is involved.
   36 target formats behind one grouped list (see Toolbox formats).
 - **Queue table** with type, dimensions or kind and file size, an activity log,
   progress bar and "Reveal last output" in Finder.
-- **Purple editor-style dark theme**, monospaced throughout, with menu
+- **Kryptic Ice dark+light theme** (KapsuleUI tokens, follows system
+  appearance), monospaced throughout, with menu
   shortcuts: ⌘O add image, ⌘T add document, ⌘U add audio, ⌘B add to the toolbox,
   ⌘D add folder (for the current panel), ⌘R convert images, ⌘Y convert documents,
   ⌘L convert audio, ⌘J convert the toolbox, ⌘I build icons, ⌘K clear queue,
@@ -167,7 +168,9 @@ scripts/test.sh      Runs the engine checks
 The palette is nine colour functions near the top of `src/transmute.ks`
 (`cCanvas`, `cSurface`, `cText`, `cMuted`, `cFaint`, `cBlue`, `cPurple`,
 `cGreen`, `cAmber`, `cRed`). Every view reads from them, so re-skinning is a
-single-file edit.
+single-file edit. Colours come from the Kryptic Ice KapsuleUI tokens
+(`#!/kapsules/kash kapsuleui/geometry`) in dark and light, following system appearance;
+`cPurple` is a legacy name and now returns the glass accent.
 
 ## Known limits
 

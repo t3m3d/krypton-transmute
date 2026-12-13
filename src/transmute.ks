@@ -10,31 +10,95 @@
 // views off the window. (Hiding views is deliberately avoided: AppKit throws
 // "_trackingAreaHelper not allocated yet" when a control is hidden here.)
 
+import "k:kapsuleui/geometry"
 import "k:okui"
 import "k:objk"
 import "k:cocoa"
+import "k:socam/window"
 import "engine.ks"
 
 // ── Palette ──────────────────────────────────────────────────────────
-// Editor-style dark theme. Change these values to re-skin the app.
-// The two darks are the palette purple (cPurple, hue ≈276°) taken down to
-// 12% and 17% lightness, so the whole surface is purple rather than neutral.
-// cTab/cTabOn are the panel-switch chips: barely above the surface, so the
-// header still reads as one surface, but distinct enough to look clickable.
+// Kryptic Glass theme (KapsuleUI/Socam): every colour below is a glass
+// token in dark and light. g_dark = 1 ensures dark theme by default;
+// light mode colors preserved for adaptation. cTab/cTabOn are the
+// panel-switch chips (surface vs selection). cPurple keeps its
+// historic name and now returns the glass accent. cGreen/cAmber/cRed
+// stay literal: they are semantic status colours in both modes.
 
-func cCanvas()  { emit rgb(27, 21, 38) }
-func cSurface() { emit rgb(41, 32, 55) }
-func cText()    { emit rgb(214, 219, 228) }
-func cMuted()   { emit rgb(154, 163, 178) }
-func cFaint()   { emit rgb(107, 115, 131) }
-func cBlue()    { emit rgb(99, 179, 245) }
-func cPurple()  { emit rgb(199, 146, 234) }
-func cGreen()   { emit rgb(158, 206, 106) }
-func cAmber()   { emit rgb(230, 192, 123) }
+// Token colours arrive as "r,g,b,a" strings; glassRgb converts to NSColor.
+let g_dark = 1  // Dark mode default; light shading available if needed
+// Glass variant: Kryptic Ice (variant C): light frosted header, thin veil,
+// readable background. Dark mode preserves original smoked blur.
+let g_variant = 2
+
+func glassParts(token) {
+    let r = 0
+    let g = 0
+    let b = 0
+    let parts = 0
+    let cur = 0
+    let i = 0
+    while i < len(token) {
+        let c = token[i]
+        if c == "," {
+            if parts == 0 { r = cur }
+            if parts == 1 { g = cur }
+            if parts == 2 { b = cur }
+            parts += 1
+            cur = 0
+        } else {
+            cur = cur * 10 + (charCode(c) - 48)
+        }
+        i += 1
+    }
+    if parts == 2 { b = cur }
+    let p = structNew()
+    p = setField(p, "r", r)
+    p = setField(p, "g", g)
+    p = setField(p, "b", b)
+    emit p
+}
+
+func glassRgb(token) {
+    let p = glassParts(token)
+    emit rgb(getField(p, "r"), getField(p, "g"), getField(p, "b"))
+}
+
+// Translucent glass fill: token colour at the given 0-255 alpha.
+func glassColorA(token, alpha) {
+    let p = glassParts(token)
+    emit msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:",
+        getField(p, "r"), getField(p, "g"), getField(p, "b"), alpha)
+}
+
+func cCanvas()  { emit glassRgb(glassWindowBg(g_dark)) }
+func cSurface() {
+    if g_dark == 1 { emit glassColorA(glassSurface(g_dark), 88) }
+    if g_variant == 1 { emit msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 228, 234, 246, 80) }
+    if g_variant == 2 { emit msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 228, 234, 246, 150) }
+    emit msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 228, 234, 246, 105)
+}
+func cText()    { emit glassRgb(glassText(g_dark)) }
+func cMuted()   { emit glassRgb(glassSecondaryText(g_dark)) }
+func cFaint()   { if g_dark == 1 { emit rgb(118, 118, 128) }  emit rgb(148, 148, 158) }
+func cBlue()    { emit glassRgb(glassAccent(g_dark)) }
+func cPurple()  { emit glassRgb(glassAccent(g_dark)) }
+func cGreen()   { emit rgb(106, 206, 173) }  // icy cyan
+func cAmber()   { if g_dark == 1 { emit rgb(230, 192, 123) }  emit rgb(146, 102, 28) }
 func cRed()     { emit rgb(240, 113, 120) }
-func cTab()     { emit rgb(46, 37, 61) }
-func cTabOn()   { emit rgb(58, 47, 76) }
-func cControl() { emit rgb(60, 49, 79) }
+func cTab()     {
+    if g_dark == 1 { emit glassColorA(glassSurface(g_dark), 105) }
+    if g_variant == 1 { emit msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 232, 238, 250, 75) }
+    if g_variant == 2 { emit msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 232, 238, 250, 140) }
+    emit msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 232, 238, 250, 95)
+}
+func cTabOn()   { emit glassColorA(glassSelection(g_dark), 170) }
+func cControl() {
+    if g_dark == 1 { emit glassColorA(glassRaised(g_dark), 120) }
+    if g_variant == 1 { emit msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 208, 218, 240, 110) }
+    if g_variant == 2 { emit msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 208, 218, 240, 165) }
+    emit msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 208, 218, 240, 130)
+}
 
 // ── State ────────────────────────────────────────────────────────────
 
@@ -73,6 +137,11 @@ let g_suffix = ""
 let g_dest = ""
 let g_folder = ""
 let g_convert = ""
+let g_chooseBtn = ""
+let g_docChooseBtn = ""
+let g_audioChooseBtn = ""
+let g_toolChooseBtn = ""
+let g_suffixLabel = ""
 let g_icons = ""
 let g_reveal = ""
 
@@ -146,10 +215,69 @@ func styleLabel(view, color, size) {
     emit view
 }
 
+// 1px glass border on a layer-backed view (call after corner radius).
+func glassBorder(view) {
+    let lay = msg(view, "layer")
+    if lay == 0 { emit view }
+    msg_d1(lay, "setBorderWidth:", 1)
+    msg_1(lay, "setBorderColor:", msg(glassColorA(glassBorder(g_dark), 205), "CGColor"))
+    emit view
+}
+
+// Softer panel fill for queue/activity boxes: more translucent than card
+// fills so they read as glass panels over the backdrop, not solid slabs.
+func cPanel() {
+    if g_dark == 1 { emit glassColorA(glassSurface(g_dark), 62) }
+    emit msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 228, 234, 246, 72)
+}
+
+// Primary action state: accent fill + accent-contrast text when ready,
+// control fill + faint text when not. Replaces text-only dimming so the
+// hierarchy reads at a glance.
+func styleConvert(btn, ready) {
+    let lay = msg(btn, "layer")
+    if toInt(ready) == 1 {
+        msg_1(lay, "setBackgroundColor:", msg(glassColorA(glassAccent(g_dark), 235), "CGColor"))
+        doButtonTextColor(btn, glassRgb(glassAccentText(g_dark)))
+    } else {
+        msg_1(lay, "setBackgroundColor:", msg(cControl(), "CGColor"))
+        doButtonTextColor(btn, cFaint())
+    }
+    emit "1"
+}
+
+func a11y(view, label) {
+    msg_1(view, "setAccessibilityLabel:", nsString(label))
+    emit view
+}
+
+// Glass backdrop lives in Socam (socamWindowGlass): behind-window blur
+// under a smoked veil, added before controls so they draw above it.
+
 func styleField(view) {
     doTextColor(view, cText())
+    msg_1(view, "setWantsLayer:", 1)
+    // Text fields draw their own opaque background unless told not to;
+    // without this the layer's translucent glass fill never shows.
+    msg_1(view, "setDrawsBackground:", 0)
     doBackground(view, cSurface())
+    let lay = msg(view, "layer")
+    msg_d1(lay, "setCornerRadius:", 6)
+    glassBorder(view)
     doFont(view, mono(12))
+    emit view
+}
+
+// Queue/activity text boxes: same translucent treatment as fields —
+// NSTextView draws an opaque background unless drawsBackground is off,
+// which would hide the glass layer beneath.
+func styleBox(view) {
+    msg_1(view, "setWantsLayer:", 1)
+    msg_1(view, "setDrawsBackground:", 0)
+    doBackground(view, cPanel())
+    let lay = msg(view, "layer")
+    msg_d1(lay, "setCornerRadius:", 8)
+    glassBorder(view)
     emit view
 }
 
@@ -161,6 +289,7 @@ func paintChip(btn, tone) {
     let lay = msg(btn, "layer")
     msg_d1(lay, "setCornerRadius:", 7)
     msg_1(lay, "setBackgroundColor:", msg(tone, "CGColor"))
+    glassBorder(btn)
     emit btn
 }
 
@@ -185,16 +314,17 @@ func styleTab(btn) {
     emit paintChip(btn, cTab())
 }
 
-func styleChoice(combo) {
-    doTextColor(combo, cText())
-    msg_1(combo, "setWantsLayer:", 1)
-    let lay = msg(combo, "layer")
+// NSPopUpButton styling: borderless bezel, glass layer fill + rim. Text
+// colour is the system label colour (adapts dark/light with the pinned
+// appearance) — popups have no editable text surface to colour.
+func stylePopup(btn) {
+    msg_1(btn, "setBordered:", 0)
+    msg_1(btn, "setWantsLayer:", 1)
+    let lay = msg(btn, "layer")
     msg_d1(lay, "setCornerRadius:", 6)
     msg_1(lay, "setBackgroundColor:", msg(cControl(), "CGColor"))
-    msg_1(combo, "setDrawsBackground:", 0)
-    msg_1(combo, "setBordered:", 0)
-    msg_1(combo, "setBezeled:", 0)
-    emit combo
+    glassBorder(btn)
+    emit btn
 }
 
 func tabTone(btn, lit) {
@@ -279,11 +409,11 @@ func docField(win, r) {
 }
 
 func imgChoices(win, r) {
-    emit regImg(styleChoice(choices(win, r)), r)
+    emit regImg(stylePopup(popup(win, r)), r)
 }
 
 func docChoices(win, r) {
-    emit regDoc(styleChoice(choices(win, r)), r)
+    emit regDoc(stylePopup(popup(win, r)), r)
 }
 
 func imgButton(win, text, r) {
@@ -305,7 +435,7 @@ func audioField(win, r) {
 }
 
 func audioChoices(win, r) {
-    emit regAudio(styleChoice(choices(win, r)), r)
+    emit regAudio(stylePopup(popup(win, r)), r)
 }
 
 func audioButton(win, text, r) {
@@ -323,7 +453,7 @@ func toolField(win, r) {
 }
 
 func toolChoices(win, r) {
-    emit regTool(styleChoice(choices(win, r)), r)
+    emit regTool(stylePopup(popup(win, r)), r)
 }
 
 func toolButton(win, text, r) {
@@ -334,7 +464,7 @@ func toolButton(win, text, r) {
 
 func imageTableBody() {
     if g_count == 0 {
-        emit "Queue is empty.\n\nAdd a single image, or point the app at a folder.\n" +
+        emit "Drop images here\n\nQueue is empty — add a single image, or point the app at a folder.\n" +
             "Every image inside is queued and converted together."
     }
     let body = padRight("NAME", 34) + " " + padRight("TYPE", 6) + " " +
@@ -358,7 +488,7 @@ func imageTableBody() {
 
 func documentTableBody() {
     if g_docCount == 0 {
-        emit "No documents queued.\n\nAdd a document, or point the app at a folder.\n" +
+        emit "Drop documents here\n\nNo documents queued — add a document, or point the app at a folder.\n" +
             "Reads txt · md · rtf · rtfd · html · doc · docx · odt · wordml · webarchive."
     }
     let body = padRight("NAME", 34) + " " + padRight("KIND", 12) + "SIZE\n" +
@@ -377,16 +507,69 @@ func documentTableBody() {
     emit body
 }
 
+// Conditional enablement, driven by popup selections:
+// Quality only lossy formats, Size only when resizing, output folder +
+// Choose only for Folder destination. Also refreshes the filename
+// preview on the images suffix label.
+func refreshEnablement() {
+    let fmt = formatName(popupIndex(g_format))
+    let lossy = 0
+    if fmt == "JPEG" { lossy = 1 }
+    if fmt == "HEIC" { lossy = 1 }
+    if fmt == "AVIF" { lossy = 1 }
+    if lossy == 1 { doEnable(g_quality) }
+    if lossy == 0 { doDisable(g_quality) }
+    if popupIndex(g_resize) != 0 { doEnable(g_size) }
+    if popupIndex(g_resize) == 0 { doDisable(g_size) }
+    if popupIndex(g_dest) == 1 { doEnable(g_folder) }
+    if popupIndex(g_dest) == 0 { doDisable(g_folder) }
+    if popupIndex(g_docDest) == 1 { doEnable(g_docFolder) }
+    if popupIndex(g_docDest) == 0 { doDisable(g_docFolder) }
+    if popupIndex(g_audioFormat) == 0 { doEnable(g_audioBitrate) }
+    if popupIndex(g_audioFormat) != 0 { doDisable(g_audioBitrate) }
+    if popupIndex(g_audioDest) == 1 { doEnable(g_audioFolder) }
+    if popupIndex(g_audioDest) == 0 { doDisable(g_audioFolder) }
+    if toolCategoryForFormat(popupIndex(g_toolFormat)) == 0 { doEnable(g_toolHeight) }
+    if toolCategoryForFormat(popupIndex(g_toolFormat)) != 0 { doDisable(g_toolHeight) }
+    if popupIndex(g_toolDest) == 1 { doEnable(g_toolFolder) }
+    if popupIndex(g_toolDest) == 0 { doDisable(g_toolFolder) }
+    if popupIndex(g_dest) == 1 { doButtonTextColor(g_chooseBtn, cBlue()) }
+    if popupIndex(g_dest) == 0 { doButtonTextColor(g_chooseBtn, cFaint()) }
+    if popupIndex(g_docDest) == 1 { doButtonTextColor(g_docChooseBtn, cBlue()) }
+    if popupIndex(g_docDest) == 0 { doButtonTextColor(g_docChooseBtn, cFaint()) }
+    if popupIndex(g_audioDest) == 1 { doButtonTextColor(g_audioChooseBtn, cBlue()) }
+    if popupIndex(g_audioDest) == 0 { doButtonTextColor(g_audioChooseBtn, cFaint()) }
+    if popupIndex(g_toolDest) == 1 { doButtonTextColor(g_toolChooseBtn, cBlue()) }
+    if popupIndex(g_toolDest) == 0 { doButtonTextColor(g_toolChooseBtn, cFaint()) }
+    let stem = "filename"
+    if g_count > 0 {
+        let first = baseName(getLine(g_files, 0))
+        let dot = -1
+        let i = len(first) - 1
+        while i >= 0 {
+            if first[i] == "." { dot = i  break }
+            i -= 1
+        }
+        if dot > 0 { stem = substring(first, 0, dot) }
+        if dot < 0 { stem = first }
+    }
+    doText(g_suffixLabel, "Filename suffix · " + stem + text(g_suffix) + "." + formatExtension(popupIndex(g_format)))
+    emit "1"
+}
+
+func onGlassRefresh(self, cmd, sender) { emit refreshEnablement() }
+
 func renderImageList() {
     doText(g_queueLabel, "IMAGES   " + g_count + "   ·   " + humanBytes(g_bytes))
     doTextBox(g_list, imageTableBody())
     if g_count > 0 {
-        setActionState(g_convert, 1, cGreen())
+        styleConvert(g_convert, 1)
         setActionState(g_icons, 1, cPurple())
     } else {
-        setActionState(g_convert, 0, cGreen())
+        styleConvert(g_convert, 0)
         setActionState(g_icons, 0, cPurple())
     }
+    refreshEnablement()
     emit "1"
 }
 
@@ -394,16 +577,16 @@ func renderDocList() {
     doText(g_queueLabel, "DOCUMENTS   " + g_docCount + "   ·   " + humanBytes(g_docBytes))
     doTextBox(g_list, documentTableBody())
     if g_docCount > 0 {
-        setActionState(g_docConvert, 1, cGreen())
+        styleConvert(g_docConvert, 1)
     } else {
-        setActionState(g_docConvert, 0, cGreen())
+        styleConvert(g_docConvert, 0)
     }
     emit "1"
 }
 
 func audioTableBody() {
     if g_audioCount == 0 {
-        emit "No audio queued.\n\nAdd a track, or point the app at a folder.\n" +
+        emit "Drop audio here\n\nNo audio queued — add a track, or point the app at a folder.\n" +
             "Reads aiff · wav · m4a · caf · flac · mp3; writes six formats."
     }
     let body = padRight("NAME", 32) + " " + padRight("TYPE", 6) + " " +
@@ -430,16 +613,16 @@ func renderAudioList() {
     doText(g_queueLabel, "AUDIO   " + g_audioCount + "   ·   " + humanBytes(g_audioBytes))
     doTextBox(g_list, audioTableBody())
     if g_audioCount > 0 {
-        setActionState(g_audioConvert, 1, cGreen())
+        styleConvert(g_audioConvert, 1)
     } else {
-        setActionState(g_audioConvert, 0, cGreen())
+        styleConvert(g_audioConvert, 0)
     }
     emit "1"
 }
 
 func toolTableBody() {
     if g_toolCount == 0 {
-        emit "Nothing queued.\n\nAdd files, then pick what they should become.\n" +
+        emit "Drop files here\n\nNothing queued — add files, then pick what they should become.\n" +
             "Video goes through avconvert; the other seven families use the\n" +
             "bundled standard-library parsers."
     }
@@ -471,9 +654,9 @@ func renderToolList() {
     doText(g_queueLabel, "TOOLBOX   " + g_toolCount + "   ·   " + humanBytes(g_toolBytes))
     doTextBox(g_list, toolTableBody())
     if g_toolCount > 0 {
-        setActionState(g_toolConvert, 1, cGreen())
+        styleConvert(g_toolConvert, 1)
     } else {
-        setActionState(g_toolConvert, 0, cGreen())
+        styleConvert(g_toolConvert, 0)
     }
     emit "1"
 }
@@ -514,7 +697,7 @@ func setMode(mode) {
     showGroup(g_toolViews, g_toolRects, tools)
 
     if images == 1 {
-        doText(g_subtitle, "image format lab  ·  Krypton + AppKit")
+        doText(g_subtitle, "image format lab  ·  Krypton + Socam/KapsuleUI")
         doButtonTextColor(g_btnImages, cBlue())
         doButtonTextColor(g_btnDocs, cMuted())
         doButtonTextColor(g_btnAudio, cMuted())
@@ -781,7 +964,7 @@ func chooseAudioFolder() {
     let dir = chooseFolder("Choose the audio output folder")
     if len(dir) == 0 { emit "1" }
     doText(g_audioFolder, dir)
-    doChoose(g_audioDest, 1)
+    doPopupChoose(g_audioDest, 1)
     setStatus("Audio output folder set.")
     emit "1"
 }
@@ -843,7 +1026,7 @@ func chooseToolFolder() {
     let dir = chooseFolder("Choose the toolbox output folder")
     if len(dir) == 0 { emit "1" }
     doText(g_toolFolder, dir)
-    doChoose(g_toolDest, 1)
+    doPopupChoose(g_toolDest, 1)
     setStatus("Toolbox output folder set.")
     emit "1"
 }
@@ -858,7 +1041,7 @@ func chooseOutputFolder() {
     let dir = chooseFolder("Choose the output folder")
     if len(dir) == 0 { emit "1" }
     doText(g_folder, dir)
-    doChoose(g_dest, 1)
+    doPopupChoose(g_dest, 1)
     setStatus("Output folder set.")
     emit "1"
 }
@@ -867,7 +1050,7 @@ func chooseDocFolder() {
     let dir = chooseFolder("Choose the document output folder")
     if len(dir) == 0 { emit "1" }
     doText(g_docFolder, dir)
-    doChoose(g_docDest, 1)
+    doPopupChoose(g_docDest, 1)
     setStatus("Document output folder set.")
     emit "1"
 }
@@ -894,14 +1077,14 @@ func onAddDoc(self, cmd, sender) { emit addDocumentFromPanel() }
 func onAddDocFolder(self, cmd, sender) { emit addDocFolderFromPanel() }
 func onAddAudio(self, cmd, sender) { emit addAudioFromPanel() }
 func onAddAudioFolder(self, cmd, sender) { emit addAudioFolderFromPanel() }
-func onChooseAudioFolder(self, cmd, sender) { emit chooseAudioFolder() }
+func onChooseAudioFolder(self, cmd, sender) { if popupIndex(g_audioDest) != 1 { emit "1" } emit chooseAudioFolder() }
 func onRevealAudio(self, cmd, sender) { emit revealAudioOutput() }
 func onAddTool(self, cmd, sender) { emit addToolFromPanel() }
 func onAddToolFolder(self, cmd, sender) { emit addToolFolderFromPanel() }
-func onChooseToolFolder(self, cmd, sender) { emit chooseToolFolder() }
+func onChooseToolFolder(self, cmd, sender) { if popupIndex(g_toolDest) != 1 { emit "1" } emit chooseToolFolder() }
 func onRevealTool(self, cmd, sender) { emit revealToolOutput() }
-func onChooseFolder(self, cmd, sender) { emit chooseOutputFolder() }
-func onChooseDocFolder(self, cmd, sender) { emit chooseDocFolder() }
+func onChooseFolder(self, cmd, sender) { if popupIndex(g_dest) != 1 { emit "1" } emit chooseOutputFolder() }
+func onChooseDocFolder(self, cmd, sender) { if popupIndex(g_docDest) != 1 { emit "1" } emit chooseDocFolder() }
 func onReveal(self, cmd, sender) { emit revealOutput() }
 func onRevealDoc(self, cmd, sender) { emit revealDocOutput() }
 func onModeImages(self, cmd, sender) { emit setMode("images") }
@@ -921,7 +1104,7 @@ func onBuildIcons(self, cmd, sender) {
 
     setMode("images")
 
-    let destinationMode = toInt(choiceIndex(g_dest))
+    let destinationMode = toInt(popupIndex(g_dest))
     let folder = trim(text(g_folder))
     if destinationMode == 1 && len(folder) == 0 {
         alert("Output folder", "Choose an output folder, or switch destination to Alongside.")
@@ -992,9 +1175,9 @@ func onConvert(self, cmd, sender) {
 
     setMode("images")
 
-    let format = toInt(choiceIndex(g_format))
-    let resizeMode = toInt(choiceIndex(g_resize))
-    let destinationMode = toInt(choiceIndex(g_dest))
+    let format = toInt(popupIndex(g_format))
+    let resizeMode = toInt(popupIndex(g_resize))
+    let destinationMode = toInt(popupIndex(g_dest))
     let folder = trim(text(g_folder))
 
     if destinationMode == 1 && len(folder) == 0 {
@@ -1019,7 +1202,7 @@ func onConvert(self, cmd, sender) {
     let suffix = text(g_suffix)
     let total = lineCount(g_files)
 
-    setActionState(g_convert, 0, cGreen())
+    styleConvert(g_convert, 0)
     setActionState(g_reveal, 0, cMuted())
     doProgress(g_progress, 0)
     setStatus("Converting " + g_count + " images to " + formatName(format) + "…")
@@ -1054,7 +1237,7 @@ func onConvert(self, cmd, sender) {
     }
 
     doProgress(g_progress, 100)
-    setActionState(g_convert, 1, cGreen())
+    styleConvert(g_convert, 1)
     if len(g_lastOut) > 0 { setActionState(g_reveal, 1, cMuted()) }
     setStatus("Converted " + converted + "  ·  failed " + failed + "  ·  " + formatName(format))
     logLine("Done. " + converted + " converted, " + failed + " failed.")
@@ -1073,8 +1256,8 @@ func onConvertDocs(self, cmd, sender) {
 
     setMode("docs")
 
-    let format = toInt(choiceIndex(g_docFormat))
-    let destinationMode = toInt(choiceIndex(g_docDest))
+    let format = toInt(popupIndex(g_docFormat))
+    let destinationMode = toInt(popupIndex(g_docDest))
     let folder = trim(text(g_docFolder))
 
     if destinationMode == 1 && len(folder) == 0 {
@@ -1085,7 +1268,7 @@ func onConvertDocs(self, cmd, sender) {
     let suffix = text(g_docSuffix)
     let total = lineCount(g_docs)
 
-    setActionState(g_docConvert, 0, cGreen())
+    styleConvert(g_docConvert, 0)
     setActionState(g_docReveal, 0, cMuted())
     doProgress(g_progress, 0)
     setStatus("Converting " + g_docCount + " documents to " + docFormatName(format) + "…")
@@ -1121,7 +1304,7 @@ func onConvertDocs(self, cmd, sender) {
     }
 
     doProgress(g_progress, 100)
-    setActionState(g_docConvert, 1, cGreen())
+    styleConvert(g_docConvert, 1)
     if len(g_lastDocOut) > 0 { setActionState(g_docReveal, 1, cMuted()) }
     setStatus("Converted " + converted + "  ·  failed " + failed + "  ·  " + docFormatName(format))
     logLine("Done. " + converted + " converted, " + failed + " failed.")
@@ -1140,8 +1323,8 @@ func onConvertAudio(self, cmd, sender) {
 
     setMode("audio")
 
-    let format = toInt(choiceIndex(g_audioFormat))
-    let destinationMode = toInt(choiceIndex(g_audioDest))
+    let format = toInt(popupIndex(g_audioFormat))
+    let destinationMode = toInt(popupIndex(g_audioDest))
     let folder = trim(text(g_audioFolder))
 
     if destinationMode == 1 && len(folder) == 0 {
@@ -1156,7 +1339,7 @@ func onConvertAudio(self, cmd, sender) {
     let suffix = text(g_audioSuffix)
     let total = lineCount(g_audioFiles)
 
-    setActionState(g_audioConvert, 0, cGreen())
+    styleConvert(g_audioConvert, 0)
     setActionState(g_audioReveal, 0, cMuted())
     doProgress(g_progress, 0)
     setStatus("Converting " + g_audioCount + " tracks to " + audioFormatName(format) + "…")
@@ -1192,7 +1375,7 @@ func onConvertAudio(self, cmd, sender) {
     }
 
     doProgress(g_progress, 100)
-    setActionState(g_audioConvert, 1, cGreen())
+    styleConvert(g_audioConvert, 1)
     if len(g_lastAudioOut) > 0 { setActionState(g_audioReveal, 1, cMuted()) }
     setStatus("Converted " + converted + "  ·  failed " + failed + "  ·  " + audioFormatName(format))
     logLine("Done. " + converted + " converted, " + failed + " failed.")
@@ -1211,10 +1394,10 @@ func onConvertTools(self, cmd, sender) {
 
     setMode("tools")
 
-    let global = toInt(choiceIndex(g_toolFormat))
+    let global = toInt(popupIndex(g_toolFormat))
     let cat = toInt(toolCategoryForFormat(global))
     let fmt = toInt(toolLocalIndex(global))
-    let destinationMode = toInt(choiceIndex(g_toolDest))
+    let destinationMode = toInt(popupIndex(g_toolDest))
     let folder = trim(text(g_toolFolder))
 
     if destinationMode == 1 && len(folder) == 0 {
@@ -1235,7 +1418,7 @@ func onConvertTools(self, cmd, sender) {
     let suffix = text(g_toolSuffix)
     let total = lineCount(g_toolFiles)
 
-    setActionState(g_toolConvert, 0, cGreen())
+    styleConvert(g_toolConvert, 0)
     setActionState(g_toolReveal, 0, cMuted())
     doProgress(g_progress, 0)
     setStatus("Converting to " + toolFormatGlobalName(global) + "…")
@@ -1276,7 +1459,7 @@ func onConvertTools(self, cmd, sender) {
     }
 
     doProgress(g_progress, 100)
-    setActionState(g_toolConvert, 1, cGreen())
+    styleConvert(g_toolConvert, 1)
     if len(g_lastToolOut) > 0 { setActionState(g_toolReveal, 1, cMuted()) }
     setStatus("Converted " + converted + "  ·  skipped " + skipped + "  ·  failed " + failed)
     logLine("Done. " + converted + " converted, " + skipped + " skipped, " + failed + " failed.")
@@ -1346,6 +1529,11 @@ just run {
     // position the user gives it (setFrameAutosaveName).
     let win = window("Krypton Transmute", W, H)
     g_win = win
+    // Fixed-coordinate layout: never let the window shrink below it.
+    minSize(win, W, H)
+    // The in-window header carries the name; hide the duplicate titlebar
+    // title (kept for accessibility/search, just not drawn).
+    msg_1(win, "setTitleVisibility:", 1)
     // First launch has no saved frame, so put the window in the middle of the
     // screen instead of AppKit's bottom-left default. After that macOS restores
     // whatever size and position the window was last left at.
@@ -1353,15 +1541,24 @@ just run {
         msg(win, "center")
     }
     msg_1(win, "setFrameAutosaveName:", nsString("KryptonTransmuteMainWindow"))
-    doWindowBackground(win, cCanvas())
-    doTransparentTitlebar(win)
+    // Pin to dark mode by default. Light mode shading is preserved when
+    // system appearance is light, but the app starts dark.
     okAppearance(win, "NSAppearanceNameDarkAqua")
+    g_dark = 1
+    if socamWindowGlassV(win, 1060, 760, g_dark, 2) == "1" {
+        msg_1(win, "setBackgroundColor:", cocoaColorNamed("clearColor"))
+    } else {
+        doWindowBackground(win, cCanvas())
+    }
+    doTransparentTitlebar(win)
+    // Theme uses variant C (Kryptic Ice): light frosted header on light mode,
+    // smoked blur on dark mode. g_dark=1 ensures dark theme by default.
 
     // Header (left inset clears the traffic lights)
     let titleLabel = label(win, "KRYPTON TRANSMUTE", area(88, H - 58, 460, 24))
     styleLabel(titleLabel, cBlue(), 18)
 
-    g_subtitle = label(win, "image format lab  ·  Krypton + AppKit", area(88, H - 78, 460, 16))
+    g_subtitle = label(win, "image format lab  ·  Krypton + Socam/KapsuleUI", area(88, H - 78, 460, 16))
     styleLabel(g_subtitle, cFaint(), 10)
 
     // Panel switch
@@ -1379,7 +1576,7 @@ just run {
     styleLabel(g_queueLabel, cAmber(), 10)
 
     g_list = textBox(win, area(leftX, 214, leftW, 404))
-    doBackground(g_list, cSurface())
+    styleBox(g_list)
     doTextColor(g_list, cText())
     doFont(g_list, mono(11))
     doNoWrap(g_list)
@@ -1389,7 +1586,7 @@ just run {
     styleLabel(activityLabel, cAmber(), 10)
 
     g_log = textBox(win, area(leftX, 104, leftW, 76))
-    doBackground(g_log, cSurface())
+    styleBox(g_log)
     doTextColor(g_log, cMuted())
     doFont(g_log, mono(10))
     doNoWrap(g_log)
@@ -1400,7 +1597,7 @@ just run {
     doProgress(g_progress, 0)
 
     g_status = label(win, "Ready.", area(leftX, 48, leftW, 20))
-    styleLabel(g_status, cMuted(), 11)
+    styleLabel(g_status, cMuted(), 12)
 
     // ── Image panel: export settings ──────────────────────────────────
     let settingsLabel = imgLabel(win, "EXPORT SETTINGS", area(rightX, H - 148, rightW, 14), cAmber(), 10)
@@ -1410,24 +1607,24 @@ just run {
     g_format = imgChoices(win, area(rightX, H - 206, rightW, 26))
     let fi = 0
     while fi < formatCount() {
-        doAddChoice(g_format, formatName(fi))
+        doAddPopup(g_format, formatName(fi))
         fi += 1
     }
-    doChoose(g_format, 0)
+    doPopupChoose(g_format, 0)
 
     let qualityLabel = imgLabel(win, "Quality  (JPEG · HEIC · AVIF)", area(rightX, H - 244, rightW, 14), cMuted(), 11)
-    g_quality = imgField(win, area(rightX, H - 272, 92, 24))
+    g_quality = imgField(win, area(rightX, H - 272, 120, 24))
     doText(g_quality, "90")
     doTip(g_quality, "1–100. Used by lossy formats only.")
 
-    let qualityHint = imgLabel(win, "0 = smallest, 100 = best", area(rightX + 100, H - 272, 210, 24), cFaint(), 10)
+    let qualityHint = imgLabel(win, "0 = smallest, 100 = best", area(rightX + 128, H - 272, 210, 24), cFaint(), 10)
 
     let resizeLabel = imgLabel(win, "Resize", area(rightX, H - 310, 140, 14), cMuted(), 11)
     g_resize = imgChoices(win, area(rightX, H - 338, rightW, 26))
-    doAddChoice(g_resize, "Original")
-    doAddChoice(g_resize, "Longest edge")
-    doAddChoice(g_resize, "Percent")
-    doChoose(g_resize, 0)
+    doAddPopup(g_resize, "Original")
+    doAddPopup(g_resize, "Longest edge")
+    doAddPopup(g_resize, "Percent")
+    doPopupChoose(g_resize, 0)
 
     let sizeLabel = imgLabel(win, "Size value", area(rightX, H - 376, 140, 14), cMuted(), 11)
     g_size = imgField(win, area(rightX, H - 404, 120, 24))
@@ -1436,22 +1633,22 @@ just run {
 
     let sizeHint = imgLabel(win, "px / % depending on mode", area(rightX + 128, H - 404, 200, 24), cFaint(), 10)
 
-    let suffixLabel = imgLabel(win, "Filename suffix", area(rightX, H - 442, 180, 14), cMuted(), 11)
-    g_suffix = imgField(win, area(rightX, H - 470, 180, 24))
+    g_suffixLabel = imgLabel(win, "Filename suffix", area(rightX, H - 442, rightW, 14), cMuted(), 11)
+    g_suffix = imgField(win, area(rightX, H - 470, rightW, 24))
     doText(g_suffix, "-converted")
     doTip(g_suffix, "Added before the new extension.")
 
     let destLabel = imgLabel(win, "Destination", area(rightX, H - 508, 180, 14), cMuted(), 11)
     g_dest = imgChoices(win, area(rightX, H - 536, rightW, 26))
-    doAddChoice(g_dest, "Alongside source")
-    doAddChoice(g_dest, "Folder")
-    doChoose(g_dest, 0)
+    doAddPopup(g_dest, "Alongside source")
+    doAddPopup(g_dest, "Folder")
+    doPopupChoose(g_dest, 0)
 
     g_folder = imgField(win, area(rightX, H - 576, 212, 24))
     doPlaceholder(g_folder, "Output folder")
 
-    let chooseBtn = imgButton(win, "Choose…", area(rightX + 220, H - 577, 108, 26))
-    doButtonTextColor(chooseBtn, cBlue())
+    g_chooseBtn = imgButton(win, "Choose…", area(rightX + 220, H - 577, 108, 26))
+    doButtonTextColor(g_chooseBtn, cBlue())
 
     let addBtn = imgButton(win, "Add image", area(rightX, H - 616, 150, 30))
     doButtonTextColor(addBtn, cText())
@@ -1479,29 +1676,29 @@ just run {
     g_docFormat = docChoices(win, area(rightX, H - 206, rightW, 26))
     let di = 0
     while di < docFormatCount() {
-        doAddChoice(g_docFormat, docFormatName(di))
+        doAddPopup(g_docFormat, docFormatName(di))
         di += 1
     }
-    doChoose(g_docFormat, 5)
+    doPopupChoose(g_docFormat, 5)
 
     let docInputHint = docLabel(win, "in: txt · md · rtf · doc · docx · odt · html", area(rightX, H - 238, rightW, 14), cFaint(), 10)
 
     let docSuffixLabel = docLabel(win, "Filename suffix", area(rightX, H - 274, 180, 14), cMuted(), 11)
-    g_docSuffix = docField(win, area(rightX, H - 302, 180, 24))
+    g_docSuffix = docField(win, area(rightX, H - 302, rightW, 24))
     doText(g_docSuffix, "-converted")
     doTip(g_docSuffix, "Added before the new extension.")
 
     let docDestLabel = docLabel(win, "Destination", area(rightX, H - 340, 180, 14), cMuted(), 11)
     g_docDest = docChoices(win, area(rightX, H - 368, rightW, 26))
-    doAddChoice(g_docDest, "Alongside source")
-    doAddChoice(g_docDest, "Folder")
-    doChoose(g_docDest, 0)
+    doAddPopup(g_docDest, "Alongside source")
+    doAddPopup(g_docDest, "Folder")
+    doPopupChoose(g_docDest, 0)
 
     g_docFolder = docField(win, area(rightX, H - 408, 212, 24))
     doPlaceholder(g_docFolder, "Output folder")
 
-    let docChooseBtn = docButton(win, "Choose…", area(rightX + 220, H - 409, 108, 26))
-    doButtonTextColor(docChooseBtn, cBlue())
+    g_docChooseBtn = docButton(win, "Choose…", area(rightX + 220, H - 409, 108, 26))
+    doButtonTextColor(g_docChooseBtn, cBlue())
 
     let addDocBtn = docButton(win, "Add document", area(rightX, H - 450, 150, 30))
     doButtonTextColor(addDocBtn, cText())
@@ -1526,33 +1723,33 @@ just run {
     g_audioFormat = audioChoices(win, area(rightX, H - 206, rightW, 26))
     let au = 0
     while au < audioFormatCount() {
-        doAddChoice(g_audioFormat, audioFormatName(au))
+        doAddPopup(g_audioFormat, audioFormatName(au))
         au += 1
     }
-    doChoose(g_audioFormat, 0)
+    doPopupChoose(g_audioFormat, 0)
 
     let bitrateLabel = audioLabel(win, "Bitrate  (AAC)", area(rightX, H - 244, 200, 14), cMuted(), 11)
-    g_audioBitrate = audioField(win, area(rightX, H - 272, 92, 24))
+    g_audioBitrate = audioField(win, area(rightX, H - 272, 120, 24))
     doText(g_audioBitrate, "192")
     doTip(g_audioBitrate, "kbps, 8-512. Used by AAC only.")
-    let bitrateHint = audioLabel(win, "kbps · 8–512", area(rightX + 100, H - 272, 210, 24), cFaint(), 10)
+    let bitrateHint = audioLabel(win, "kbps · 8–512", area(rightX + 128, H - 272, 210, 24), cFaint(), 10)
 
     let audioSuffixLabel = audioLabel(win, "Filename suffix", area(rightX, H - 310, 180, 14), cMuted(), 11)
-    g_audioSuffix = audioField(win, area(rightX, H - 338, 180, 24))
+    g_audioSuffix = audioField(win, area(rightX, H - 338, rightW, 24))
     doText(g_audioSuffix, "-converted")
     doTip(g_audioSuffix, "Added before the new extension.")
 
     let audioDestLabel = audioLabel(win, "Destination", area(rightX, H - 376, 180, 14), cMuted(), 11)
     g_audioDest = audioChoices(win, area(rightX, H - 404, rightW, 26))
-    doAddChoice(g_audioDest, "Alongside source")
-    doAddChoice(g_audioDest, "Folder")
-    doChoose(g_audioDest, 0)
+    doAddPopup(g_audioDest, "Alongside source")
+    doAddPopup(g_audioDest, "Folder")
+    doPopupChoose(g_audioDest, 0)
 
     g_audioFolder = audioField(win, area(rightX, H - 442, 212, 24))
     doPlaceholder(g_audioFolder, "Output folder")
 
-    let audioChooseBtn = audioButton(win, "Choose…", area(rightX + 220, H - 443, 108, 26))
-    doButtonTextColor(audioChooseBtn, cBlue())
+    g_audioChooseBtn = audioButton(win, "Choose…", area(rightX + 220, H - 443, 108, 26))
+    doButtonTextColor(g_audioChooseBtn, cBlue())
 
     let addAudioBtn = audioButton(win, "Add audio", area(rightX, H - 482, 150, 30))
     doButtonTextColor(addAudioBtn, cText())
@@ -1576,36 +1773,36 @@ just run {
     g_toolFormat = toolChoices(win, area(rightX, H - 204, rightW, 26))
     let tf = 0
     while tf < toolFormatTotal() {
-        doAddChoice(g_toolFormat, toolFormatGlobalName(tf))
+        doAddPopup(g_toolFormat, toolFormatGlobalName(tf))
         tf += 1
     }
-    doChoose(g_toolFormat, 4)
+    doPopupChoose(g_toolFormat, 4)
 
     let toolHeightLabel = toolLabel(win, "Video max height", area(rightX, H - 240, 180, 14), cMuted(), 11)
-    g_toolHeight = toolField(win, area(rightX, H - 266, 92, 24))
+    g_toolHeight = toolField(win, area(rightX, H - 266, 120, 24))
     doText(g_toolHeight, "720")
     doTip(g_toolHeight, "480, 720 or 1080. Video only.")
-    let toolHeightHint = toolLabel(win, "480 · 720 · 1080", area(rightX + 100, H - 266, 210, 24), cFaint(), 10)
+    let toolHeightHint = toolLabel(win, "480 · 720 · 1080", area(rightX + 128, H - 266, 210, 24), cFaint(), 10)
 
     let toolTitleLabel = toolLabel(win, "EPUB title", area(rightX, H - 298, 180, 14), cMuted(), 11)
     g_toolTitle = toolField(win, area(rightX, H - 324, rightW, 24))
     doPlaceholder(g_toolTitle, "Blank = source file name")
 
     let toolSuffixLabel = toolLabel(win, "Filename suffix", area(rightX, H - 356, 180, 14), cMuted(), 11)
-    g_toolSuffix = toolField(win, area(rightX, H - 382, 170, 24))
+    g_toolSuffix = toolField(win, area(rightX, H - 382, rightW, 24))
     doText(g_toolSuffix, "-converted")
 
     let toolDestLabel = toolLabel(win, "Destination", area(rightX, H - 416, 180, 14), cMuted(), 11)
     g_toolDest = toolChoices(win, area(rightX, H - 442, rightW, 26))
-    doAddChoice(g_toolDest, "Alongside source")
-    doAddChoice(g_toolDest, "Folder")
-    doChoose(g_toolDest, 0)
+    doAddPopup(g_toolDest, "Alongside source")
+    doAddPopup(g_toolDest, "Folder")
+    doPopupChoose(g_toolDest, 0)
 
     g_toolFolder = toolField(win, area(rightX, H - 476, 212, 24))
     doPlaceholder(g_toolFolder, "Output folder")
 
-    let toolChooseBtn = toolButton(win, "Choose…", area(rightX + 220, H - 477, 108, 26))
-    doButtonTextColor(toolChooseBtn, cBlue())
+    g_toolChooseBtn = toolButton(win, "Choose…", area(rightX + 220, H - 477, 108, 26))
+    doButtonTextColor(g_toolChooseBtn, cBlue())
 
     let addToolBtn = toolButton(win, "Add files", area(rightX, H - 514, 150, 30))
     doButtonTextColor(addToolBtn, cText())
@@ -1626,28 +1823,86 @@ just run {
     // Wiring
     doClick(addBtn, "add", funcptr(onAdd))
     doClick(folderBtn, "addFolder", funcptr(onAddFolder))
-    doClick(chooseBtn, "chooseFolder", funcptr(onChooseFolder))
+    doClick(g_chooseBtn, "chooseFolder", funcptr(onChooseFolder))
     doClick(g_convert, "convert", funcptr(onConvert))
     doClick(g_icons, "icons", funcptr(onBuildIcons))
     doClick(g_reveal, "reveal", funcptr(onReveal))
 
     doClick(addDocBtn, "addDoc", funcptr(onAddDoc))
     doClick(addDocFolderBtn, "addDocFolder", funcptr(onAddDocFolder))
-    doClick(docChooseBtn, "chooseDocFolder", funcptr(onChooseDocFolder))
+    doClick(g_docChooseBtn, "chooseDocFolder", funcptr(onChooseDocFolder))
     doClick(g_docConvert, "convertDocs", funcptr(onConvertDocs))
     doClick(g_docReveal, "revealDoc", funcptr(onRevealDoc))
 
     doClick(addAudioBtn, "addAudio", funcptr(onAddAudio))
     doClick(addAudioFolderBtn, "addAudioFolder", funcptr(onAddAudioFolder))
-    doClick(audioChooseBtn, "chooseAudioFolder", funcptr(onChooseAudioFolder))
+    doClick(g_audioChooseBtn, "chooseAudioFolder", funcptr(onChooseAudioFolder))
     doClick(g_audioConvert, "convertAudio", funcptr(onConvertAudio))
     doClick(g_audioReveal, "revealAudio", funcptr(onRevealAudio))
 
     doClick(addToolBtn, "addTool", funcptr(onAddTool))
     doClick(addToolFolderBtn, "addToolFolder", funcptr(onAddToolFolder))
-    doClick(toolChooseBtn, "chooseToolFolder", funcptr(onChooseToolFolder))
+    doClick(g_toolChooseBtn, "chooseToolFolder", funcptr(onChooseToolFolder))
     doClick(g_toolConvert, "convertToolbox", funcptr(onConvertTools))
     doClick(g_toolReveal, "revealTool", funcptr(onRevealTool))
+
+    // Popup selections drive conditional enablement + filename preview.
+    doClick(g_format, "fmtChg", funcptr(onGlassRefresh))
+    doClick(g_resize, "resizeChg", funcptr(onGlassRefresh))
+    doClick(g_dest, "destChg", funcptr(onGlassRefresh))
+    doClick(g_docFormat, "docFmtChg", funcptr(onGlassRefresh))
+    doClick(g_docDest, "docDestChg", funcptr(onGlassRefresh))
+    doClick(g_audioFormat, "audioFmtChg", funcptr(onGlassRefresh))
+    doClick(g_audioDest, "audioDestChg", funcptr(onGlassRefresh))
+    doClick(g_toolFormat, "toolFmtChg", funcptr(onGlassRefresh))
+    doClick(g_toolDest, "toolDestChg", funcptr(onGlassRefresh))
+    doFieldOnChange(g_suffix, funcptr(onGlassRefresh))
+
+    // Tooltips (shortcuts mirror the menus) + accessibility labels.
+    doTip(g_format, "Output image format")
+    doTip(g_resize, "Resize mode")
+    doTip(g_dest, "Where converted files go")
+    doTip(g_docFormat, "Output document format")
+    doTip(g_docDest, "Where converted files go")
+    doTip(g_audioFormat, "Output audio format")
+    doTip(g_audioDest, "Where converted files go")
+    doTip(g_toolFormat, "What files should become")
+    doTip(g_toolDest, "Where converted files go")
+    doTip(g_convert, "Convert queued images (⌘R)")
+    doTip(g_docConvert, "Convert queued documents (⌘Y)")
+    doTip(g_audioConvert, "Convert queued audio (⌘L)")
+    doTip(g_toolConvert, "Convert queued files (⌘J)")
+    doTip(addBtn, "Add images (⌘O)")
+    doTip(addDocBtn, "Add documents (⌘T)")
+    doTip(addAudioBtn, "Add audio (⌘U)")
+    doTip(addToolBtn, "Add files to the toolbox (⌘B)")
+    a11y(g_format, "Image format")
+    a11y(g_resize, "Resize mode")
+    a11y(g_dest, "Destination")
+    a11y(g_quality, "Quality, JPEG HEIC AVIF only")
+    a11y(g_size, "Size value, when resizing")
+    a11y(g_suffix, "Filename suffix")
+    a11y(g_folder, "Output folder")
+    a11y(g_chooseBtn, "Choose output folder")
+    a11y(g_convert, "Convert images")
+    a11y(g_docFormat, "Document format")
+    a11y(g_docDest, "Document destination")
+    a11y(g_docFolder, "Document output folder")
+    a11y(g_docChooseBtn, "Choose document output folder")
+    a11y(g_docConvert, "Convert documents")
+    a11y(g_audioFormat, "Audio format")
+    a11y(g_audioBitrate, "Bitrate, AAC only")
+    a11y(g_audioDest, "Audio destination")
+    a11y(g_audioFolder, "Audio output folder")
+    a11y(g_audioChooseBtn, "Choose audio output folder")
+    a11y(g_audioConvert, "Convert audio")
+    a11y(g_toolFormat, "Toolbox target format")
+    a11y(g_toolHeight, "Video max height, video formats only")
+    a11y(g_toolDest, "Toolbox destination")
+    a11y(g_toolFolder, "Toolbox output folder")
+    a11y(g_toolChooseBtn, "Choose toolbox output folder")
+    a11y(g_toolConvert, "Convert toolbox files")
+    refreshEnablement()
 
     // Keep the layout glued to the window edges when it is resized: header and
     // settings stay at the top, the settings column hugs the right edge, the
