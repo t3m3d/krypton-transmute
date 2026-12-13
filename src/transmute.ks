@@ -83,7 +83,8 @@ func cMuted()   { emit glassRgb(glassSecondaryText(g_dark)) }
 func cFaint()   { if g_dark == 1 { emit rgb(118, 118, 128) }  emit rgb(148, 148, 158) }
 func cBlue()    { emit glassRgb(glassAccent(g_dark)) }
 func cPurple()  { emit glassRgb(glassAccent(g_dark)) }
-func cGreen()   { emit rgb(106, 206, 173) }  // icy cyan
+func cGreen()   { if g_dark == 1 { emit rgb(106, 206, 173) } emit rgb(70, 150, 120) }  // icy cyan: bright in dark, muted in light for contrast
+
 func cAmber()   { if g_dark == 1 { emit rgb(230, 192, 123) }  emit rgb(146, 102, 28) }
 func cRed()     { emit rgb(240, 113, 120) }
 func cTab()     {
