@@ -433,3 +433,7 @@ build/
 dist/
 *.iconset
 .DS_Store
+/screenshots
+/shots
+/scripts
+src/transmute

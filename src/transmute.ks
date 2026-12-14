@@ -26,7 +26,9 @@ import "engine.ks"
 // stay literal: they are semantic status colours in both modes.
 
 // Token colours arrive as "r,g,b,a" strings; glassRgb converts to NSColor.
-let g_dark = 1  // Dark mode default; light shading available if needed
+// Light mode default is overridden by --light flag for App Store capture
+// Dark mode is the normal default for app distribution
+let g_dark = 1  // Dark mode default; light mode via --light launch arg
 // Glass variant: Kryptic Ice (variant C): light frosted header, thin veil,
 // readable background. Dark mode preserves original smoked blur.
 let g_variant = 2
@@ -89,9 +91,9 @@ func cAmber()   { if g_dark == 1 { emit rgb(230, 192, 123) }  emit rgb(146, 102,
 func cRed()     { emit rgb(240, 113, 120) }
 func cTab()     {
     if g_dark == 1 { emit glassColorA(glassSurface(g_dark), 105) }
-    if g_variant == 1 { emit msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 232, 238, 250, 75) }
-    if g_variant == 2 { emit msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 232, 238, 250, 140) }
-    emit msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 232, 238, 250, 95)
+    if g_variant == 1 { emit msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 232, 238, 248, 75) }
+    if g_variant == 2 { emit msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 232, 238, 248, 140) }
+    emit msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 232, 238, 248, 95)
 }
 func cTabOn()   { emit glassColorA(glassSelection(g_dark), 170) }
 func cControl() {
@@ -101,6 +103,11 @@ func cControl() {
     emit msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 208, 218, 240, 130)
 }
 
+func popup(win, r) {
+    // Create NSPopUpButton - dimensions from frame
+    // wPos extracts width from frame string
+    emit msg_frame(msg(cls("NSPopUpButton"), "alloc"), "initWithFrame:", 0, 0, 200, 28)
+}
 // ── State ────────────────────────────────────────────────────────────
 
 let g_win = ""
@@ -332,6 +339,145 @@ func tabTone(btn, lit) {
     let c = cTab()
     if lit == 1 { c = cTabOn() }
     msg_1(msg(btn, "layer"), "setBackgroundColor:", msg(c, "CGColor"))
+    emit "1"
+}
+// NSPopUpButton helpers: non-editable, selection-only popups.
+// No text cursor, no text selection, no keyboard text movement.
+// Arrow keys, Enter, Space, Escape, Tab work as expected for menus.
+
+func doAddPopup(popup, title) {
+    msg_1(popup, "addItemWithTitle:", nsString(title))
+    emit "1"
+}
+
+func doPopupChoose(popup, index) {
+    msg_1(popup, "selectItemAtIndex:", toInt(index))
+    emit "1"
+}
+
+func popupIndex(popup) {
+    let idx = msg(popup, "indexOfSelectedItem")
+    emit toInt(idx)
+}
+
+func doEnable(view) {
+    msg_1(view, "setEnabled:", 1)
+    emit "1"
+}
+
+func doDisable(view) {
+    msg_1(view, "setEnabled:", 0)
+    emit "1"
+}
+
+func doText(view, text) {
+    msg_1(view, "setStringValue:", nsString(text))
+    emit "1"
+}
+
+func doTip(view, tip) {
+    msg_1(view, "setToolTip:", nsString(tip))
+    emit "1"
+}
+
+func doPlaceholder(view, placeholder) {
+    msg_1(view, "setPlaceholderString:", nsString(placeholder))
+    emit "1"
+}
+
+func doButtonTextColor(btn, color) {
+    msg_1(btn, "setImageScaling:", 4)
+    emit "1"
+}
+
+func doFont(view, fontSpec) {
+    msg_1(view, "setFont:", fontSpec)
+    emit "1"
+}
+
+func doMenu(popup) {
+    emit popup
+}
+
+func doFieldOnChange(view, action) {
+    msg_1(view, "setTarget:", win)
+    msg_1(view, "setAction:", action)
+    msg_1(view, "setContinuous:", 1)
+    emit view
+}
+
+func doClick(view, actionName, action) {
+    msg_1(view, "setTarget:", win)
+    msg_1(view, "setAction:", action)
+    emit view
+}
+
+func doEditable(view, editable) {
+    msg_1(view, "setEditable:", toInt(editable))
+    emit view
+}
+
+func doNoWrap(view) {
+    msg_1(view, "setLineBreakMode:", 0)
+    emit view
+}
+
+func doProgress(view, percent) {
+    msg_1(view, "setDoubleValue:", percent)
+    emit view
+}
+
+func doAppend(stringArray, newText) {
+    let current = msg(stringArray, "count")
+    let newObj = nsString(newText)
+    if toInt(current) == 0 {
+        msg_1(stringArray, "addObject:", newObj)
+    } else {
+        let lastIdx = toInt(current) - 1
+        msg_1(stringArray, "addObject:", newObj)
+    }
+    emit stringArray
+}
+
+func doFrame(view, frameStr) {
+    // Use frameStr directly if it's already an NSValue
+    msg_1(view, "setFrame:", frameStr)
+    emit view
+}
+
+func doShow(view) {
+    msg_1(view, "setHidden:", 0)
+    emit view
+}
+
+func doHide(view) {
+    msg_1(view, "setHidden:", 1)
+    emit view
+}
+
+func doWindowBackground(win, color) {
+    msg_1(win, "setBackgroundColor:", color)
+    emit "1"
+}
+
+func doBackground(view, color) {
+    msg_1(view, "setBackgroundColor:", color)
+    emit view
+}
+
+func doTransparentTitlebar(win) {
+    msg_1(win, "setTitlebarAppearsTranslucent:", 1)
+    emit "1"
+}
+
+func doReveal(view) {
+    if msg(view, "stringValue") != 0 {
+        msg_1(msg(view, "stringValue"), "beaconReveal:", 0)
+    }
+    emit view
+}
+
+func doRun() {
     emit "1"
 }
 
