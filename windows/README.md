@@ -50,15 +50,22 @@ contract:
    support, Start Menu shortcuts, file associations, version metadata,
    checksums, and a signed release. No x64 helper process may be required.
 
-## Compiler/toolchain gate
+## Compiler and UI toolchain gate
 
-The Windows ARM64 code generator is not by itself a complete Windows ARM64
-application toolchain. Before building the GUI, verify that the installed
-Krypton toolchain has a working Windows ARM64 frontend/driver, the Windows
-ARM64 OKUI/Choc bindings, and all runtime DLLs. The upstream Windows ARM64
-parity matrix has described the backend as working while the Windows frontend
-and driver wiring and parts of the Objective-K facade remain incomplete.
-Do not silently fall back to x64 output.
+The upstream Krypton Windows ARM64 parity matrix currently records the native
+runtime and KapsuleUI core as passing, and the ARM64 code generator as working.
+It also records important gaps: the normal Windows frontend/driver is not yet
+wired to ARM64, the Windows Socam/Win32 windowing sibling is missing, the
+Objective-K facade is only partial, and the Windows process/exec path has
+known failures. Krypton Transmute imports `k:cocoa` and
+`k:socam/window` and uses shell/process operations throughout its engine,
+so those are direct blockers, not hypothetical future polish.
+
+Reference: https://github.com/kryptonlang/krypton/blob/main/docs/design/windows-parity-matrix.md
+
+Do not silently fall back to x64 output or claim that a GUI build is ready
+until the native driver, Win32 windowing path, and required runtime APIs are
+available and verified.
 
 ## Release gates
 
